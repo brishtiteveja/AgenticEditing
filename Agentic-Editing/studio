@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Start Agentic Studio at http://127.0.0.1:4610 (this Mac only). Rebuilds the web app if its source changed.
+set -euo pipefail
+cd "$(dirname "$0")"
+if [ ! -d web/dist ] || [ -n "$(find web/src web/index.html -newer web/dist -print -quit 2>/dev/null)" ]; then
+  (cd web && npm run build --silent >/dev/null)
+fi
+exec .venv/bin/python -m app

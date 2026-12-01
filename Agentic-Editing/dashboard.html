@@ -1,0 +1,589 @@
+<title>Agentic Edit Pipeline</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: one column; a scrollable flow rail over a 2-up stage grid that stacks on phones. */
+  :root {
+    --bg: #f2f5f4;
+    --surface: #ffffff;
+    --surface-2: #e9efee;
+    --fg: #0f1716;
+    --fg-muted: #556463;
+    --line: #d3dddc;
+    --accent: #0f6f77;
+    --accent-soft: #d8ebec;
+    --ok: #16683a;
+    --wait: #556463;
+    --warn: #8a5200;
+    --stop: #a12117;
+    --role-code: #33509f;
+    --role-claude: #6a44a0;
+    --role-you: #99500c;
+    --shadow: 0 1px 2px rgba(15, 23, 22, .06), 0 8px 24px -16px rgba(15, 23, 22, .22);
+    --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b1112;
+      --surface: #141d1e;
+      --surface-2: #1c2728;
+      --fg: #e3ecea;
+      --fg-muted: #93a6a5;
+      --line: #2a3839;
+      --accent: #4fc2cb;
+      --accent-soft: #123a3e;
+      --ok: #4fc07c;
+      --wait: #93a6a5;
+      --warn: #e5ab54;
+      --stop: #f0776b;
+      --role-code: #8ba6ff;
+      --role-claude: #c3a6f2;
+      --role-you: #f0b074;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px -18px rgba(0, 0, 0, .8);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0b1112;
+    --surface: #141d1e;
+    --surface-2: #1c2728;
+    --fg: #e3ecea;
+    --fg-muted: #93a6a5;
+    --line: #2a3839;
+    --accent: #4fc2cb;
+    --accent-soft: #123a3e;
+    --ok: #4fc07c;
+    --wait: #93a6a5;
+    --warn: #e5ab54;
+    --stop: #f0776b;
+    --role-code: #8ba6ff;
+    --role-claude: #c3a6f2;
+    --role-you: #f0b074;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px -18px rgba(0, 0, 0, .8);
+    color-scheme: dark;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  * { box-sizing: border-box; }
+  .wrap {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 2.5rem 4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2.75rem;
+  }
+  h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; }
+  h1 { font-size: clamp(1.9rem, 1.3rem + 2.4vw, 2.9rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.08; }
+  h2 { font-size: 1.05rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--fg-muted); }
+  h3 { font-size: 1.08rem; font-weight: 600; letter-spacing: -.01em; }
+  p { margin: 0; }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: .74rem;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  /* ---- header ---- */
+  header { display: flex; flex-direction: column; gap: .85rem; }
+  .lead { font-size: 1.1rem; color: var(--fg-muted); max-width: 60ch; }
+  .lead strong { color: var(--fg); font-weight: 600; }
+  .tally { display: flex; flex-wrap: wrap; gap: .4rem .5rem; margin-top: .35rem; }
+  .tally span {
+    font-family: var(--font-mono);
+    font-size: .76rem;
+    padding: .28rem .6rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .tally b { color: var(--fg); font-weight: 500; }
+
+  /* ---- section shell ---- */
+  section { display: flex; flex-direction: column; gap: 1rem; }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: .55rem; }
+  .section-note { font-size: .85rem; color: var(--fg-muted); }
+
+  /* ---- flow rail ---- */
+  .rail-scroll { overflow-x: auto; padding-bottom: .4rem; }
+  .rail { display: flex; align-items: stretch; gap: 0; min-width: min-content; }
+  .rail-step {
+    appearance: none;
+    border: 1px solid var(--line);
+    border-right-width: 0;
+    background: var(--surface);
+    color: var(--fg);
+    font-family: var(--font-mono);
+    font-size: .78rem;
+    padding: .5rem .7rem;
+    cursor: pointer;
+    text-align: left;
+    min-width: 96px;
+    display: flex;
+    flex-direction: column;
+    gap: .18rem;
+    transition: background .14s ease;
+  }
+  .rail-step:first-child { border-radius: 8px 0 0 8px; }
+  .rail-step:last-child { border-right-width: 1px; border-radius: 0 8px 8px 0; }
+  .rail-step:hover { background: var(--surface-2); }
+  .rail-step .n { color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+  .rail-step .t { font-family: var(--font-body); font-size: .8rem; font-weight: 500; white-space: nowrap; }
+  .rail-step[data-gate="1"] { background: var(--accent-soft); border-color: var(--accent); }
+  .rail-step[data-gate="1"] .n { color: var(--accent); font-weight: 500; }
+  .rail-step[data-state="blocked"] { box-shadow: inset 0 -3px 0 var(--stop); }
+  .rail-step[data-state="decision"] { box-shadow: inset 0 -3px 0 var(--warn); }
+  .rail-step[data-state="ready"] { box-shadow: inset 0 -3px 0 var(--ok); }
+  .rail-step[data-state="wait"] { box-shadow: inset 0 -3px 0 var(--line); }
+
+  /* ---- role legend + filter ---- */
+  .filters { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .chip {
+    appearance: none;
+    cursor: pointer;
+    font-family: var(--font-body);
+    font-size: .82rem;
+    font-weight: 500;
+    padding: .34rem .72rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--fg-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+  }
+  .chip .dot { width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; flex: none; }
+  .chip[data-role="code"] { color: var(--role-code); }
+  .chip[data-role="claude"] { color: var(--role-claude); }
+  .chip[data-role="you"] { color: var(--role-you); }
+  .chip[aria-pressed="true"] { border-color: currentColor; background: var(--surface-2); }
+  .chip[aria-pressed="true"][data-role="all"] { color: var(--fg); border-color: var(--fg); }
+
+  /* ---- stage grid ---- */
+  .stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: .9rem; }
+  .stage {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1rem 1.05rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: .7rem;
+    box-shadow: var(--shadow);
+    min-width: 0;
+    scroll-margin-top: 1.5rem;
+  }
+  .stage[data-gate="1"] { border-color: var(--accent); border-left-width: 4px; }
+  .stage-top { display: flex; align-items: flex-start; gap: .7rem; }
+  .stage-n {
+    font-family: var(--font-mono);
+    font-size: 1.15rem;
+    font-weight: 500;
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
+    flex: none;
+  }
+  .stage[data-gate="1"] .stage-n { color: var(--accent); }
+  .stage-title { display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
+  .pills { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .pill {
+    font-family: var(--font-mono);
+    font-size: .68rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    padding: .18rem .45rem;
+    border-radius: 4px;
+    border: 1px solid currentColor;
+    white-space: nowrap;
+  }
+  .pill.role-code { color: var(--role-code); }
+  .pill.role-claude { color: var(--role-claude); }
+  .pill.role-you { color: var(--role-you); }
+  .pill.st-ready { color: var(--ok); }
+  .pill.st-built { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+  .pill.st-wait { color: var(--wait); }
+  .pill.st-decision { color: var(--warn); }
+  .pill.st-blocked { color: var(--stop); background: color-mix(in srgb, var(--stop) 10%, transparent); }
+  .io { display: flex; flex-direction: column; gap: .3rem; background: var(--surface-2); border-radius: 7px; padding: .55rem .65rem; }
+  .io-row { display: flex; gap: .55rem; align-items: baseline; font-family: var(--font-mono); font-size: .78rem; min-width: 0; }
+  .io-row .k { color: var(--fg-muted); flex: none; width: 2.4rem; letter-spacing: .04em; }
+  .io-row .v { overflow-wrap: anywhere; }
+  .stage p.note { font-size: .88rem; color: var(--fg-muted); }
+  .stage p.note b { color: var(--fg); font-weight: 600; }
+  .gate-tag {
+    font-family: var(--font-mono);
+    font-size: .68rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+  }
+  .gate-tag::before { content: ""; width: 1.4rem; height: 1px; background: var(--accent); }
+  .stage[hidden] { display: none !important; }
+
+  /* ---- decisions ---- */
+  .decisions { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: .9rem; }
+  .decision {
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--warn);
+    border-radius: 10px;
+    background: var(--surface);
+    padding: 1rem 1.05rem;
+    display: flex;
+    flex-direction: column;
+    gap: .6rem;
+    min-width: 0;
+  }
+  .decision .q { font-family: var(--font-display); font-weight: 600; font-size: 1rem; }
+  .opts { display: flex; flex-direction: column; gap: .3rem; margin: 0; padding: 0; list-style: none; }
+  .opts li { font-size: .86rem; display: flex; gap: .5rem; }
+  .opts li::before { content: "·"; color: var(--warn); font-weight: 700; flex: none; }
+  .decision .verified { font-size: .82rem; color: var(--fg-muted); border-top: 1px solid var(--line); padding-top: .5rem; }
+  .decision .verified em { font-style: normal; color: var(--fg); }
+
+  /* ---- environment ---- */
+  .env { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: .9rem; }
+  .panel { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 1rem 1.05rem; min-width: 0; }
+  .panel h3 { margin-bottom: .7rem; }
+  .facts { display: flex; flex-direction: column; gap: .5rem; margin: 0; }
+  .fact { display: flex; gap: .6rem; align-items: baseline; font-size: .86rem; min-width: 0; }
+  .fact .mark { font-family: var(--font-mono); font-size: .8rem; flex: none; width: 1.1rem; text-align: center; }
+  .fact .mark.yes { color: var(--ok); }
+  .fact .mark.no { color: var(--stop); }
+  .fact .mark.info { color: var(--fg-muted); }
+  .fact .body { min-width: 0; overflow-wrap: anywhere; }
+  .fact code, code.inline { font-family: var(--font-mono); font-size: .82em; background: var(--surface-2); padding: .08em .32em; border-radius: 4px; }
+  .fact .body span { color: var(--fg-muted); }
+
+  footer { border-top: 1px solid var(--line); padding-top: 1rem; font-size: .82rem; color: var(--fg-muted); display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; }
+  footer .mono { font-family: var(--font-mono); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Agentic-Editing · stage board</p>
+    <h1>Agentic edit pipeline</h1>
+    <p class="lead">Ten stages from raw footage to a finished export. Every stage reads a file and writes a file, so when the result is wrong you can see <strong>which file</strong> went wrong. Two stages stop and wait for you.</p>
+    <div class="tally">
+      <span><b>10</b> stages</span>
+      <span><b>2</b> review gates</span>
+      <span><b>0</b> blockers</span>
+      <span><b>3</b> decisions open</span>
+      <span><b>1</b> stage built</span>
+    </div>
+  </header>
+
+  <section>
+    <div class="section-head">
+      <h2>The run</h2>
+      <p class="section-note">Tap a step to jump to it. The bar under each step is its state.</p>
+    </div>
+    <div class="rail-scroll">
+      <div class="rail" id="rail"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Stages</h2>
+      <p class="section-note">Filter by who does the work.</p>
+    </div>
+    <div class="filters" id="filters">
+      <button class="chip" data-role="all" aria-pressed="true">All ten</button>
+      <button class="chip" data-role="code" aria-pressed="false"><span class="dot"></span>Code — deterministic</button>
+      <button class="chip" data-role="claude" aria-pressed="false"><span class="dot"></span>Claude — judgment</button>
+      <button class="chip" data-role="you" aria-pressed="false"><span class="dot"></span>You — decision</button>
+    </div>
+
+    <div class="stages" id="stages">
+
+      <article class="stage" id="s0" data-role="code" data-state="ready">
+        <div class="stage-top">
+          <div class="stage-n">00</div>
+          <div class="stage-title">
+            <h3>Project folder</h3>
+            <div class="pills"><span class="pill role-code">Code</span><span class="pill st-ready">Ready</span></div>
+          </div>
+        </div>
+        <div class="io">
+          <div class="io-row"><span class="k">in</span><span class="v">raw footage</span></div>
+          <div class="io-row"><span class="k">out</span><span class="v">footage/ · audio/ · plates/ · cut/</span></div>
+        </div>
+        <p class="note">One folder per video, with subfolders for music, SFX and motion graphics. Everything downstream writes back here, so <b>the folder is the project</b> — no database, nothing held in Claude's head.</p>
+      </article>
+
+      <article class="stage" id="s1" data-role="code" data-state="ready">
+        <div class="stage-top">
+          <div class="stage-n">01</div>
+          <div class="stage-title">
+            <h3>Probe &amp; extract audio</h3>
+            <div class="pills"><span class="pill role-code">Code</span><span class="pill st-ready">Ready</span></div>
+          </div>
+        </div>
+        <div class="io">
+          <div class="io-row"><span class="k">in</span><span class="v">footage.mov</span></div>
+          <div class="io-row"><span class="k">out</span><span class="v">probe.json · audio.wav (mono 16 kHz)</span></div>
+        </div>
+        <p class="note">Records frame rate, resolution, start timecode and audio layout once, then reuses them everywhere. <b>A wrong frame rate here is the classic way a timeline drifts out of sync with picture.</b> ffmpeg and ffprobe are already installed.</p>
+      </article>
+
+      <article class="stage" id="s2" data-role="code" data-state="ready">
+        <div class="stage-top">
+          <div class="stage-n">02</div>
+          <div class="stage-title">
+            <h3>Transcribe</h3>
+            <div class="pills"><span class="pill role-code">Code</span><span class="pill st-ready">Ready</span></div>
+          </div>
+        </div>
+        <div class="io">
+          <div class="io-row"><span class="k">in</span><span class="v">audio.wav</span></div>
+          <div class="io-row"><span class="k">out</span><span class="v">source.srt · words.json</span></div>
+        </div>
+        <p class="note">Two outputs, both needed. The SRT is what Claude reads to understand the recording; the word-level timings are what make tight trimming possible, because one SRT cue is usually a whole sentence. <b>Installed and tested:</b> mlx-whisper with the large-v3-turbo model, on the GPU. A 57-second test clip came back with 132 timed words, each with a confidence score.</p>
+      </article>
+
+      <article class="stage" id="s3" data-role="claude" data-state="ready" data-gate="1">
+        <div class="stage-top">
+          <div class="stage-n">03</div>
+          <div class="stage-title">
+            <h3>Master cut SRT</h3>
+            <div class="pills"><span class="pill role-claude">Claude</span><span class="pill st-built">Built</span></div>
+          </div>
+        </div>
+        <p class="gate-tag">Your review gate</p>
+        <div class="io">
+          <div class="io-row"><span class="k">in</span><span class="v">words.json → transcript.md</span></div>
+          <div class="io-row"><span class="k">out</span><span class="v">master.srt · review.md</span></div>
+        </div>
+        <p class="note">Claude drops retakes, false starts and tangents, and picks the best version of each line you said more than once. Output is an SRT again, but only the kept cues, in final order, each still carrying its source timecode. <b>The whole edit as plain text you can read in a minute and change by hand.</b></p>
+        <p class="note"><b>Built:</b> the <code class="inline">master-cut</code> skill. A checker matches every cue to the source by its words, so reworded text or a wrong timecode can't get through. Tested on a real 57-second clip: one false start dropped, 41 cues kept, 0 errors.</p>
+      </article>
+
+      <article class="stage" id="s4" data-role="code" data-state="decision">
+        <div class="stage-top">
+          <div class="stage-n">04</div>
+          <div class="stage-title">
+            <h3>Tighten edges</h3>
+            <div class="pills"><span class="pill role-code">Code</span><span class="pill st-decision">Needs decision</span></div>
+          </div>
+        </div>
+        <div class="io">
+          <div class="io-row"><span class="k">in</span><span class="v">master.srt + words.json</span></div>
+          <div class="io-row"><span class="k">out</span><span class="v">cutlist.json</span></div>
+        </div>
+        <p class="note">Pulls each cue's in and out points onto the actual speech and decides what happens to the silences between cues. It follows from stage 03, so it needs no review of its own. <b>Found while testing stage 03 on a dialogue skit:</b> there the pauses between lines are the jokes. This stage needs a per-video setting: cut dead air to 0.2 s for a talking head, keep the timing for dialogue.</p>
+      </article>
+
+      <article class="stage" id="s5" data-role="code" data-state="decision">
+        <div class="stage-top">
+          <div class="stage-n">05</div>
+          <div class="stage-title">
+            <h3>Build timeline</h3>
+            <div class="pills"><span class="pill role-code">Code</span><span class="pill st-decision">Needs decision</span></div>
+          </div>
+        </div>
+        <div class="io">
+          <div class="io-row"><span class="k">in</span><span class="v">cutlist.json + probe.json</span></div>
+          <div class="io-row"><span class="k">out</span><span class="v">acut.fcpxml · acut.otio</span></div>
+        </div>
+        <p class="note">You import the file and you have your A-cut. Deliberately the thinnest stage in the pipeline: everything upstream is just files, so if live control of Resolve becomes possible later, <b>only this stage changes</b>. Driving Resolve from outside is verified not working on the installed build.</p>
+      </article>
+
+      <article class="stage" id="s6" data-role="claude" data-state="wait" data-gate="1">
+        <div class="stage-top">
+          <div class="stage-n">06</div>
+          <div class="stage-title">
+            <h3>Plan the visuals</h3>
+            <div class="pills"><span class="pill role-claude">Claude</span><span class="pill st-wait">Needs 03</span></div>
+          </div>
+        </div>
+        <p class="gate-tag">Your second review gate</p>
+        <div class="io">
+          <div class="io-row"><span class="k">in</span><span class="v">master.srt</span></div>
+          <div class="io-row"><span class="k">out</span><span class="v">plates.md</span></div>
+        </div>
+        <p class="note">Claude re-reads the master cut and proposes where a visual earns its place: what it shows, which line it sits under, how long it runs. You approve, cut or change the list. <b>Nothing renders until you have seen the plan.</b></p>
+      </article>
+
+      <article class="stage" id="s7" data-role="code" data-state="ready">
+        <div class="stage-top">
+          <div class="stage-n">07</div>
+          <div class="stage-title">
+            <h3>Render the plates</h3>
+            <div class="pills"><span class="pill role-code">Code</span><span class="pill st-ready">Ready</span></div>
+          </div>
+        </div>
+        <div class="io">
+          <div class="io-row"><span class="k">in</span><span class="v">plates.md</span></div>
+          <div class="io-row"><span class="k">out</span><span class="v">plates/*.mov (alpha)</span></div>
+        </div>
+        <p class="note">Each approved visual is built as its own short clip with a transparent background, rendered outside Resolve. They are independent files, so <b>a bad one gets re-rendered on its own</b> instead of forcing the whole video to be rebuilt.</p>
+      </article>
+
+      <article class="stage" id="s8" data-role="code" data-state="wait">
+        <div class="stage-top">
+          <div class="stage-n">08</div>
+          <div class="stage-title">
+            <h3>Composite</h3>
+            <div class="pills"><span class="pill role-code">Code</span><span class="pill st-wait">Needs 05 + 07</span></div>
+          </div>
+        </div>
+        <div class="io">
+          <div class="io-row"><span class="k">in</span><span class="v">acut + plates/ + audio/</span></div>
+          <div class="io-row"><span class="k">out</span><span class="v">edit_v1.fcpxml</span></div>
+        </div>
+        <p class="note">Plates are placed on a track above the talking head at the timecodes the approved plan specified; music and SFX go onto audio tracks. You re-import once.</p>
+      </article>
+
+      <article class="stage" id="s9" data-role="you" data-state="ready">
+        <div class="stage-top">
+          <div class="stage-n">09</div>
+          <div class="stage-title">
+            <h3>Polish &amp; export</h3>
+            <div class="pills"><span class="pill role-you">You</span><span class="pill st-ready">Ready</span></div>
+          </div>
+        </div>
+        <div class="io">
+          <div class="io-row"><span class="k">in</span><span class="v">edit_v1.fcpxml</span></div>
+          <div class="io-row"><span class="k">out</span><span class="v">final 4K master</span></div>
+        </div>
+        <p class="note">In Resolve, by hand. <b>The taste calls stay yours</b> — the idea, the script and the final word on visuals were never part of the automation.</p>
+      </article>
+
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Open decisions</h2>
+      <p class="section-note">Each one blocks a stage or changes what the pipeline produces.</p>
+    </div>
+    <div class="decisions">
+      <article class="decision">
+        <p class="q">How does Claude reach Resolve?</p>
+        <ul class="opts">
+          <li>Write timeline files you import — works on the installed build today</li>
+          <li>Buy Resolve Studio for live scripted control</li>
+        </ul>
+        <p class="verified">Verified: a terminal script got <code>None</code> from <code>scriptapp("Resolve")</code> on <em>30 attempts over two minutes</em> with Resolve running, on Python 3.9 and 3.14. Unchecked: the in-app Scripts menu, and the External scripting preference.</p>
+      </article>
+      <article class="decision">
+        <p class="q">How precise do the trims need to be?</p>
+        <ul class="opts">
+          <li>Ask Whisper for shorter cues</li>
+          <li>Keep word-level timings beside the SRT just for trimming</li>
+        </ul>
+        <p class="verified">Tested on a real clip: word timings come out of the same Whisper run, and they found <em>30 pauses over 0.2 s in 57 seconds</em>. Whisper's word edges can sit slightly off the real speech, so cuts may need snapping to the audio before they sound clean. Not yet measured.</p>
+      </article>
+      <article class="decision">
+        <p class="q">Real creators, or AI-generated people?</p>
+        <ul class="opts">
+          <li>Real creator footage that AI only edits</li>
+          <li>Fully synthetic presenters</li>
+        </ul>
+        <p class="verified">This decides the legal footing, not just a label. The <em>Fake Reviews Rule (16 CFR 465)</em> bans AI-generated testimonials, and reporting says disclosure does not cure one. Verify on ftc.gov and with counsel, not from this board.</p>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Environment</h2>
+      <p class="section-note">Checked on this machine, 28 November 2026.</p>
+    </div>
+    <div class="env">
+      <div class="panel">
+        <h3>Editor</h3>
+        <div class="facts">
+          <div class="fact"><span class="mark info">·</span><span class="body">DaVinci Resolve <b>19.0.2</b>, free Mac App Store build <span>(<code>com.blackmagic-design.DaVinciResolveLite</code>, sandboxed)</span></span></div>
+          <div class="fact"><span class="mark no">✕</span><span class="body">External scripting from a terminal <span>— returns nothing on this build</span></span></div>
+          <div class="fact"><span class="mark yes">✓</span><span class="body">Timeline import: <span>FCPXML, OTIO, EDL, AAF, DRT</span></span></div>
+          <div class="fact"><span class="mark info">·</span><span class="body">In-app Scripts menu <span>— untested</span></span></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Tooling</h3>
+        <div class="facts">
+          <div class="fact"><span class="mark yes">✓</span><span class="body"><code>ffmpeg</code> · <code>ffprobe</code> <span>(Homebrew)</span></span></div>
+          <div class="fact"><span class="mark yes">✓</span><span class="body">Whisper <span>— <code>mlx-whisper</code> 0.4.3 in the project's <code>.venv</code> (Python 3.12), model <code>whisper-large-v3-turbo</code>, on the GPU</span></span></div>
+          <div class="fact"><span class="mark yes">✓</span><span class="body"><code>node</code> · <code>uv</code> · <code>python3</code> 3.14</span></div>
+          <div class="fact"><span class="mark info">·</span><span class="body">Apple M1 Pro, 16 GB <span>— 24 GB disk free (94% full), tight for 4K renders</span></span></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>In the folder now</h3>
+        <div class="facts">
+          <div class="fact"><span class="mark info">·</span><span class="body"><code>tiktok_dl.py</code> <span>— 63-line yt-dlp wrapper, writes <code>&lt;uploader&gt;_&lt;id&gt;.mp4</code> plus metadata JSON</span></span></div>
+          <div class="fact"><span class="mark info">·</span><span class="body"><code>downloads/</code> <span>— one reference clip, 6.3 MB</span></span></div>
+          <div class="fact"><span class="mark yes">✓</span><span class="body"><code>pipeline/master_cut.py</code> and the <code>master-cut</code> skill <span>— stage 03, 15 tests passing</span></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Claude writes stages 00–08. You own 03, 06 and 09.</span>
+    <span class="mono">Facts verified 2026-11-28</span>
+  </footer>
+</div>
+
+<script>
+  (function () {
+    var stages = Array.prototype.slice.call(document.querySelectorAll('.stage'));
+    var labels = {
+      s0: 'Folder', s1: 'Probe', s2: 'Transcribe', s3: 'Master cut', s4: 'Tighten',
+      s5: 'Timeline', s6: 'Plan visuals', s7: 'Plates', s8: 'Composite', s9: 'Polish'
+    };
+
+    // Flow rail, built from the stage cards so the two never disagree.
+    var rail = document.getElementById('rail');
+    stages.forEach(function (el, i) {
+      var b = document.createElement('button');
+      b.className = 'rail-step';
+      b.type = 'button';
+      b.dataset.state = el.dataset.state;
+      if (el.dataset.gate) { b.dataset.gate = '1'; }
+      b.innerHTML = '<span class="n">' + (i < 10 ? '0' + i : i) + '</span><span class="t"></span>';
+      b.querySelector('.t').textContent = labels[el.id] || el.id;
+      b.addEventListener('click', function () {
+        el.hidden = false;
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      rail.appendChild(b);
+    });
+
+    // Role filter.
+    var chips = Array.prototype.slice.call(document.querySelectorAll('#filters .chip'));
+    chips.forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        var role = chip.dataset.role;
+        chips.forEach(function (c) { c.setAttribute('aria-pressed', String(c === chip)); });
+        stages.forEach(function (el) {
+          el.hidden = !(role === 'all' || el.dataset.role === role);
+        });
+      });
+    });
+  })();
+</script>

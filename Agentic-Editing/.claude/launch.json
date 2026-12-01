@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "studio",
+      "runtimeExecutable": "/Users/andy/dev/Agentic-Editing/studio",
+      "runtimeArgs": [],
+      "port": 4610
+    }
+  ]
+}
